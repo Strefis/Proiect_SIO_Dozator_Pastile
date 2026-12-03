@@ -12,15 +12,15 @@ tmElements_t KT;
 
 void setup() {
   Serial.begin(9600);
+  Serial.setTimeout(100);
   Wire.begin();
-  Wire.setClock(100000);   // slow the I2C bus to 100 kHz
+  Wire.setClock(100000);
   Serial.println(F("1. setup start"));
 
-
-  //Setup RTC
-   if (!rtcModule::read(KT)) {
+  // Setup RTC: scrie ora doar dacă RTC-ul e oprit
+  if (!rtcModule::read(KT)) {
     tmElements_t ct;
-    if (rtcModule::getCompileTime(ct) && rtcModule::write(ct)) {
+    if (rtcModule::getCompileTime(ct, __DATE__, __TIME__) && rtcModule::write(ct)) {
       Serial.println(F("RTC was stopped -> set to compile time"));
     } else {
       Serial.println(F("RTC write FAILED (check wiring/battery)"));
@@ -32,11 +32,8 @@ void setup() {
   displayModule::begin();
   Serial.println(F("2. display init done"));
 
-
-  // Show something immediately, before touching the RTC
   displayModule::showStartupMessage();
   Serial.println(F("3. OLED test text sent"));
-
 
   i2cScannerModule::scan();
 
@@ -46,6 +43,8 @@ void setup() {
 }
 
 void loop() {
+  rtcModule::handleSerialSet();
+
   bool ok = rtcModule::read(KT);
   Serial.print(F("RTC.read = "));
   Serial.print(ok ? F("OK ") : F("FAIL "));
