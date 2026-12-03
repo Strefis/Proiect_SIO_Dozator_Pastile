@@ -18,11 +18,15 @@ void setup() {
 
 
   //Setup RTC
-  tmElements_t ct;
-  if (rtcModule::getCompileTime(ct) && rtcModule::write(ct)) {
-    Serial.println(F("RTC set to compile time"));
+   if (!rtcModule::read(KT)) {
+    tmElements_t ct;
+    if (rtcModule::getCompileTime(ct) && rtcModule::write(ct)) {
+      Serial.println(F("RTC was stopped -> set to compile time"));
+    } else {
+      Serial.println(F("RTC write FAILED (check wiring/battery)"));
+    }
   } else {
-    Serial.println(F("RTC write FAILED"));
+    Serial.println(F("RTC already running!"));
   }
 
   displayModule::begin();
