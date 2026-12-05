@@ -56,7 +56,7 @@ void loop() {
   Serial.println(value_A0);
 
   displayModule::update();
-  delay(1000);
+  delay(50);
 
   controlsModule::update();
   fingerModule::update();

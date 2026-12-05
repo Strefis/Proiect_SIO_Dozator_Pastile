@@ -11,6 +11,7 @@ void showFingerprintRecognized(unsigned int id);
 void showFingerprintUnrecognized();
 void showFingerprintEnrollment(const char* message);
 void clearFingerprintState();
+void showPillCooldown(int hour, int minute);
 void update();
 }
 
