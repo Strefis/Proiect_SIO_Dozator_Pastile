@@ -1,5 +1,5 @@
 #include "display.h"
-
+#include "../controls/controls.h"
 #include <Arduino.h>
 #include <GyverOLED.h>
 
@@ -9,6 +9,7 @@ namespace {
   bool fingerprintStatePersistent = false;
   unsigned long fingerprintStateStartedAt = 0;
   const unsigned long fingerprintStateDuration = 2500;
+  int prevminute=0; // folosit ca ceasul sa dea clear o singura data la fiecare trecere de min pe rtc
 
   void renderFingerprintState(const char* title, const char* message) {
     display.clear();
@@ -40,12 +41,17 @@ namespace displayModule {
       }
       fingerprintStateActive = false;
     }
-
-    display.clear();
+        if (controlsModule::SettingActive()) {
+      return;
+    }
     display.setScale(1);
     display.setCursor(0, 0);
     display.print(rtcReadOk ? F("RTC OK") : F("RTC FAIL"));
     if (rtcReadOk) {
+      if(prevminute != time.Minute){
+        display.clear();
+      }
+      prevminute = time.Minute;
       display.setScale(2);
       display.setCursor(0, 2);
       display.print(time.Hour);
@@ -88,6 +94,16 @@ namespace displayModule {
     fingerprintStatePersistent = false;
   }
 
+void showPillCooldown(int hour, int minute){
+        display.setScale(3);
+    display.setCursor(0, 3);
+    display.print(hour);
+    display.print(F(" : "));
+    display.print(minute);
+  }
+void clearDisplay(){
+  display.clear();
+}
   void update() {
     // fara buffer, textul apare direct pe ecran; nu mai e nimic de trimis
   }

@@ -8,7 +8,13 @@
 #include "src/rtc/rtc.h"
 #include "src/sensor/sensor.h"
 
-tmElements_t KT;
+tmElements_t tm;
+uint8_t cooldown_mins;
+uint8_t cooldown_hour;
+
+uint8_t nextPillHour;
+uint8_t nextPillMinutes;
+uint8_t min_overflow; 
 
 void setup() {
   Serial.begin(9600);
@@ -17,8 +23,13 @@ void setup() {
   Wire.setClock(100000);
   Serial.println(F("1. setup start"));
 
+  //set first interval
+  cooldown_mins = 0;
+  cooldown_hour = 6;
+  min_overflow = 0;
+
   // Setup RTC: scrie ora doar dacă RTC-ul e oprit
-  if (!rtcModule::read(KT)) {
+  if (!rtcModule::read(tm)) {
     tmElements_t ct;
     if (rtcModule::getCompileTime(ct, __DATE__, __TIME__) && rtcModule::write(ct)) {
       Serial.println(F("RTC was stopped -> set to compile time"));
@@ -40,30 +51,66 @@ void setup() {
   sensorModule::begin();
   controlsModule::begin();
   fingerModule::begin();
+
+  if(tm.Hour + cooldown_hour >= 24){
+    nextPillHour = tm.Hour + cooldown_hour - 24;
+  }else{
+    nextPillHour = tm.Hour + cooldown_hour;
+  }
+  nextPillMinutes = tm.Hour;
+
 }
 
 void loop() {
   rtcModule::handleSerialSet();
 
-  bool ok = rtcModule::read(KT);
+  bool ok = rtcModule::read(tm);
   Serial.print(F("RTC.read = "));
   Serial.print(ok ? F("OK ") : F("FAIL "));
   if (ok) {
-    Serial.print(KT.Hour); Serial.print(':');
-    Serial.print(KT.Minute); Serial.print(':');
-    Serial.println(KT.Second);
+    Serial.print(tm.Hour); Serial.print(':');
+    Serial.print(tm.Minute); Serial.print(':');
+    Serial.println(tm.Second);
   } else {
     Serial.println(rtcModule::chipPresent() ? F("(chip present but clock stopped)") : F("(chip not found)"));
   }
 
-  displayModule::showClock(ok, KT);
+  displayModule::showClock(ok, tm);
 
   int value_A0 = sensorModule::read();
   Serial.println(value_A0);
 
   displayModule::update();
-  delay(1000);
 
   controlsModule::update();
   fingerModule::update();
+
+  if(controlsModule::sendNewCooldownSignal()){
+    cooldown_mins = controlsModule::getMinutes();
+    cooldown_hour = controlsModule::getHour();
+
+    setNewCooldown();
+  }
+  Serial.print("Minutes untill next pill ");
+  Serial.println(nextPillMinutes);
+  Serial.print("Hours untill next pill ");
+  Serial.println(nextPillHour);
+  delay(50);
 }
+
+  void setNewCooldown(){
+     if(tm.Minute + cooldown_mins >= 60){
+      min_overflow = 1;
+      nextPillMinutes = tm.Minute + cooldown_mins - 60;
+    }else{
+      nextPillMinutes = tm.Minute + cooldown_mins;
+    }
+
+    if(tm.Hour + cooldown_hour + min_overflow >= 24){
+    nextPillHour = tm.Hour + cooldown_hour - 24;
+  }else{
+    nextPillHour = tm.Hour + cooldown_hour;
+  }
+   
+
+  }

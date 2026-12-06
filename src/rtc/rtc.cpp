@@ -26,7 +26,6 @@ bool getCompileTime(tmElements_t &t, const char *date, const char *time) {
   int d, y, h, m, s;
   if (sscanf(date, "%3s %d %d", mon, &d, &y) != 3) return false;
   if (sscanf(time, "%d:%d:%d", &h, &m, &s) != 3) return false;
-
   int mi = -1;
   for (int i = 0; i < 12; i++) {
     if (strcmp(mon, months[i]) == 0) {
@@ -44,6 +43,7 @@ bool getCompileTime(tmElements_t &t, const char *date, const char *time) {
   t.Second = s;
   return true;
 }
+
 
 // Trimite din Serial Monitor (cu "Newline"): 2026-12-03 15:04:00
 void handleSerialSet() {

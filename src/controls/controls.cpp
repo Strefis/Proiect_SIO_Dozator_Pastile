@@ -1,6 +1,10 @@
 #include "controls.h"
-
 #include <Arduino.h>
+#include "../display/display.h"
+
+#define NOT_SETTING 0
+#define SETTING_HOUR 1
+#define SETTING_MINUTES 2
 
 namespace {
 const int set_button_pin = 2;
@@ -14,7 +18,14 @@ const unsigned long set_long_press_duration = 2000; // 2 secunde apasare
 bool set_button_pressed = false;
 bool set_long_press_triggered = false;
 bool set_long_press_pending = false;
+bool set_button_toggle = false;
+bool newCooldown = false;
+
 unsigned long set_button_pressed_at = 0;
+
+uint8_t set_state = NOT_SETTING;
+uint8_t min_per_pill = 0;
+uint8_t hour_per_pill = 6;
 }
 
 namespace controlsModule {
@@ -34,6 +45,26 @@ namespace controlsModule {
     set_long_press_pending = false;
   }
 
+  void setPillCooldown(){
+    if(set_state == SETTING_HOUR){
+      if(hour_per_pill < 12){
+        hour_per_pill +=1;
+      }else{
+        hour_per_pill = 0; //daca a trecut de 12 ore se reseteaza la 0
+        displayModule::clearDisplay();
+      }
+    }else if (set_state == SETTING_MINUTES){
+      if(min_per_pill < 55){
+        min_per_pill += 5;
+      }
+      else{ //daca a trecut de 60 de min se reseteaza la 0;
+        min_per_pill = 0;
+        displayModule::clearDisplay(); 
+      }
+    }
+    displayModule::showPillCooldown(hour_per_pill, min_per_pill);
+  }
+
   void update() {
     bool set_button = digitalRead(set_button_pin);
     bool panic_button = digitalRead(panic_button_pin);
@@ -49,11 +80,30 @@ namespace controlsModule {
         set_long_press_pending = true; // marcheaza ca o apasare lunga a fost detectata
         set_long_press_triggered = true; // marcheaza ca apasarea lunga a fost deja procesata
       }
-    } else {
+    } else { 
+      // logica pentru setarea cooldown-ului pentru pastila
+      if(set_button_pressed && !set_long_press_pending){
+          displayModule::clearDisplay();
+        if(!set_state){
+          set_state = SETTING_HOUR;
+           displayModule::showPillCooldown(hour_per_pill, min_per_pill);
+        }else if(set_state == 1){
+          set_state = SETTING_MINUTES;
+           displayModule::showPillCooldown(hour_per_pill, min_per_pill);
+        }else {
+          set_state = NOT_SETTING;
+          newCooldown = true;
+        }
       set_button_pressed = false;
       set_long_press_triggered = false;
+      }
     }
 
+
+    //aici e momentan logica pentru setarea cooldown-ului la pastile
+    if(panic_button && set_state){ //daca butonul de urgenta e apasat
+      setPillCooldown();
+    }
     if (set_button) {
       digitalWrite(red_led_pin, HIGH);
     } else if (panic_button) {
@@ -66,6 +116,30 @@ namespace controlsModule {
       digitalWrite(green_led_pin, LOW);
     }
   }
+
+    int getHour(){
+      return hour_per_pill;
+    }
+
+    int getMinutes(){
+      return min_per_pill;
+    }
+
+    bool sendNewCooldownSignal(){
+      if(newCooldown){
+        newCooldown = false;
+        return true;
+      }
+      return 0;
+    }
+
+    int SettingActive(){
+      if(set_state){
+        return 1;
+      }else{
+        return 0;
+      }
+    }
 
   bool consumeSetLongPress() {
     if (!set_long_press_pending) {
