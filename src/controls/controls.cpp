@@ -1,19 +1,20 @@
 #include "controls.h"
 #include <Arduino.h>
 #include "../display/display.h"
+#include "../defines/defines.h"
 
 #define NOT_SETTING 0
 #define SETTING_HOUR 1
 #define SETTING_MINUTES 2
 
 namespace {
-const int set_button_pin = 2;
-const int panic_button_pin = 3;
-const int reset_button_pin = 4;
+const int set_button_pin = controls_set_button_pin;
+const int panic_button_pin = controls_panic_button_pin;
+const int reset_button_pin = controls_reset_button_pin;
 
-const int red_led_pin = 5;
-const int green_led_pin = 6;
-const unsigned long set_long_press_duration = 2000; // 2 secunde apasare
+const int red_led_pin = controls_red_led_pin;
+const int green_led_pin = controls_green_led_pin;
+const unsigned long set_long_press_duration = controls_set_long_press_duration; // 2 secunde apasare
 
 bool set_button_pressed = false;
 bool set_long_press_triggered = false;

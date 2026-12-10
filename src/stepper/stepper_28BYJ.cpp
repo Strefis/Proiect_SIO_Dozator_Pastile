@@ -9,8 +9,8 @@ const int in2Pin = 8;
 const int in3Pin = 12;
 const int in4Pin = 13;
 
-const int stepsPerRevolution = 2048;                   // 28BYJ-48, full-step
-const int steps45Degrees = stepsPerRevolution / 8;     // 256 pasi
+const int stepsPerRevolution = stepper_stepsPerRevolution;                   // 28BYJ-48, full-step
+const int steps45Degrees = stepper_steps45Degrees;     // 256 pasi
 
 // Atentie la ordinea pinilor: IN1, IN3, IN2, IN4
 Stepper motor(stepsPerRevolution, in1Pin, in3Pin, in2Pin, in4Pin);

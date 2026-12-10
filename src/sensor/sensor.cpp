@@ -1,4 +1,5 @@
 #include "sensor.h"
+#include "../defines/defines.h"
 
 #include <Arduino.h>
 
@@ -7,7 +8,7 @@ const int sensorPin = A0;
 }
 
 namespace sensorModule {
-int detectionThreshold = 500;
+int detectionThreshold = sensor_detectionThreshold;
 
 void begin() {
   pinMode(sensorPin, INPUT);

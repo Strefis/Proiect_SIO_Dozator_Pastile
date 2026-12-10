@@ -1,5 +1,6 @@
 #include "display.h"
 #include "../controls/controls.h"
+#include "../defines/defines.h"
 #include <Arduino.h>
 #include <GyverOLED.h>
 
@@ -8,7 +9,7 @@ namespace {
   bool fingerprintStateActive = false;
   bool fingerprintStatePersistent = false;
   unsigned long fingerprintStateStartedAt = 0;
-  const unsigned long fingerprintStateDuration = 2500;
+  const unsigned long fingerprintStateDuration = display_fingerprintStateDuration;
   int prevminute=0; // folosit ca ceasul sa dea clear o singura data la fiecare trecere de min pe rtc
 
   void renderFingerprintState(const char* title, const char* message) {
