@@ -6,6 +6,7 @@
 
 #include "../controls/controls.h"
 #include "../display/display.h"
+#include "../servo/servo_sg90.h"
 
 namespace {
 const uint8_t sensor_rx_pin = 10;
@@ -101,6 +102,7 @@ void checkFingerprint() { // verifica daca o amprenta este prezenta si daca este
   result = finger.fingerFastSearch(); // cauta rapid amprenta in baza de date a senzorului
   if (result == FINGERPRINT_OK) {
     displayModule::showFingerprintRecognized(finger.fingerID);
+    servoModule::openDoor();
   } else if (result == FINGERPRINT_NOTFOUND) {
     displayModule::showFingerprintUnrecognized();
   }

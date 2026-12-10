@@ -34,7 +34,7 @@ namespace displayModule {
     display.print(F("OLED OK"));
   }
 
-  void showClock(bool rtcReadOk, const tmElements_t& time) {
+  void showClock(bool rtcReadOk, const tmElements_t& time, int HoursUntilNextPill, int MinutesUntilNextPill) {
     if (fingerprintStateActive) {
       if (fingerprintStatePersistent || ((millis() - fingerprintStateStartedAt) < fingerprintStateDuration)) {
         return;
@@ -59,6 +59,25 @@ namespace displayModule {
       display.print(time.Minute);
       display.print(':');
       display.print(time.Second);
+
+      display.setScale(1);
+      display.setCursor(0, 5);
+      display.print(F("Next Pill in:"));
+      display.setCursor(0, 6);
+      if(HoursUntilNextPill< 10){
+        display.print(F("0"));
+        display.print(HoursUntilNextPill);
+      }else{
+        display.print(HoursUntilNextPill);
+      }
+      display.print(':');
+           
+      if(MinutesUntilNextPill < 10){
+        display.print(F("0"));
+        display.print(MinutesUntilNextPill);
+      }else{
+        display.print(MinutesUntilNextPill);
+      }
     }
   }
 
@@ -97,9 +116,23 @@ namespace displayModule {
 void showPillCooldown(int hour, int minute){
         display.setScale(3);
     display.setCursor(0, 3);
-    display.print(hour);
-    display.print(F(" : "));
-    display.print(minute);
+    if(hour< 10){
+        display.print(F("0"));
+        display.print(hour);
+      }else{
+        display.print(hour);
+      }
+      display.print(':');
+           
+      if(minute < 10){
+        display.print(F("0"));
+        display.print(minute);
+      }else{
+        display.print(minute);
+      }
+    // display.print(hour);
+    // display.print(F(" : "));
+    // display.print(minute);
   }
 void clearDisplay(){
   display.clear();

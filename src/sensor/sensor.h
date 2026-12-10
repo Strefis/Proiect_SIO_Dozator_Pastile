@@ -6,6 +6,7 @@ extern int detectionThreshold;
 
 void begin();
 int read();
+bool detected();
 }
 
 #endif

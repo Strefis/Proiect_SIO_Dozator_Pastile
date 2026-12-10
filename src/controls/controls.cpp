@@ -55,10 +55,10 @@ namespace controlsModule {
       }
     }else if (set_state == SETTING_MINUTES){
       if(min_per_pill < 55){
-        min_per_pill += 5;
+        min_per_pill += 1;
       }
       else{ //daca a trecut de 60 de min se reseteaza la 0;
-        min_per_pill = 0;
+        min_per_pill = 1;
         displayModule::clearDisplay(); 
       }
     }
