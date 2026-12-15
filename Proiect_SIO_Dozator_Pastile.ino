@@ -12,6 +12,7 @@
 #include "src/sensor/sensor.h"
 #include "src/stepper/stepper_28BYJ.h"
 #include "src/servo/servo_sg90.h"
+#include "src/buzzer/buzzer.h"
 
 tmElements_t tm;
 uint8_t cooldown_mins;
@@ -124,6 +125,7 @@ void setup() {
   stepperModule::begin(10);
   servoModule::begin();
   doorModule::begin();  // inchide usa si verifica daca e o pastila (rezultat in loop())
+  buzzerModule::begin();
 
   loadCooldown();
   controlsModule::setCooldown(cooldown_hour, cooldown_mins);
@@ -165,8 +167,10 @@ void loop() {
   displayModule::update();
   controlsModule::update();
   fingerModule::update();
+  buzzerModule::update(now);
   if (controlsModule::consumeResetHold()) {
     doorModule::reset();
+    controlsModule::resetLeds();
   }
   if (controlsModule::consumePanicPress()) {
     Serial.println(F("PANIC pressed"));
@@ -199,8 +203,11 @@ void loop() {
     if (doorModule::pillInside()) {
       // pastila anterioara nu a fost luata -> nu mai dam inca una
       Serial.println(F("Previous pill still inside -> skipped"));
+      controlsModule::forgorPill();
     } else {
+      controlsModule::pillOnTime();
       doorModule::dispense(); // inchide usa, da pastila, verifica
+      buzzerModule::beep3();
     }
   }
 }

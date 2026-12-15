@@ -13,6 +13,9 @@ int getHour();
 int getMinutes();
 int SettingActive();
 bool sendNewCooldownSignal();
+void pillOnTime();
+void forgorPill();
+void resetLeds();
 }
 
 #endif

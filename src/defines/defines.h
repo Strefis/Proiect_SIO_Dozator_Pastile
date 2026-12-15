@@ -4,6 +4,7 @@
 #include <Arduino.h> // pentru A1 si uint8_t
 
 // CONTROLS
+const int buzzerPin = A2;
 const int controls_set_button_pin = 2;
 const int controls_panic_button_pin = 3;
 const int controls_reset_button_pin = 4;

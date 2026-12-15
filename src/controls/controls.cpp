@@ -159,19 +159,21 @@ namespace controlsModule {
       }
     }
     reset_was_pressed = reset_button;
-    if (set_button) {
-      digitalWrite(red_led_pin, HIGH);
-    } else if (panic_button) {
+  }
+
+    void pillOnTime(){
+      digitalWrite(red_led_pin, LOW);
       digitalWrite(green_led_pin, HIGH);
-    } else if (reset_button) {
+    }
+
+    void forgorPill(){
       digitalWrite(red_led_pin, HIGH);
-      digitalWrite(green_led_pin, HIGH);
-    } else {
+      digitalWrite(green_led_pin, LOW);
+    }
+    void resetLeds(){
       digitalWrite(red_led_pin, LOW);
       digitalWrite(green_led_pin, LOW);
     }
-  }
-
     void setCooldown(int hour, int minutes){
       hour_per_pill = hour;
       min_per_pill = minutes;
