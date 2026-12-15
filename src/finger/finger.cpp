@@ -6,14 +6,11 @@
 
 #include "../controls/controls.h"
 #include "../display/display.h"
-#include "../servo/servo_sg90.h"
+#include "../door/door.h"
 
 namespace {
 const uint8_t sensor_rx_pin = 10;
 const uint8_t sensor_tx_pin = 11;
-
-unsigned long servoActiveTime = 0;
-bool servoActive = false;
 
 SoftwareSerial fingerSerial(sensor_rx_pin, sensor_tx_pin); // RX, TX pentru senzorul de amprente
 Adafruit_Fingerprint finger(&fingerSerial); // Obiect pentru senzorul de amprente
@@ -93,11 +90,7 @@ void handleEnrollment() { // gestioneaza procesul de inrolare a unei amprente no
   displayModule::clearFingerprintState();
 }
 
-void checkFingerprint( unsigned long now) { // verifica daca o amprenta este prezenta si daca este recunoscuta de senzor
-  if(now - servoActiveTime > 500){
-    servoModule::detachServo();
-    servoActive = false;
-  }
+void checkFingerprint() { // verifica daca o amprenta este prezenta si daca este recunoscuta de senzor
   uint8_t result = finger.getImage();
   if (result == FINGERPRINT_NOFINGER) {
     return;
@@ -109,9 +102,7 @@ void checkFingerprint( unsigned long now) { // verifica daca o amprenta este pre
   result = finger.fingerFastSearch(); // cauta rapid amprenta in baza de date a senzorului
   if (result == FINGERPRINT_OK) {
     displayModule::showFingerprintRecognized(finger.fingerID);
-    servoModule::openDoor();
-    servoActiveTime = now;
-    servoActive = true;
+    doorModule::unlock(); // deschide usa daca e o pastila inauntru
   } else if (result == FINGERPRINT_NOTFOUND) {
     displayModule::showFingerprintUnrecognized();
   }
@@ -129,15 +120,8 @@ namespace fingerModule {
       Serial.println(finger.templateCount);
     }
     }
-    unsigned long getServoActiveTime(){
-      return servoActiveTime;
-    }
 
-    bool getServoActive(){
-      return servoActive;
-    }
-
-    void update( unsigned long now) {
+    void update() {
     if (!sensorReady) {
         return;
     }
@@ -147,6 +131,6 @@ namespace fingerModule {
         return;
     }
 
-    checkFingerprint(now);
+    checkFingerprint();
     }
 }

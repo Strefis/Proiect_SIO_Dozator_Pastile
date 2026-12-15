@@ -16,6 +16,7 @@ const int red_led_pin = controls_red_led_pin;
 const int green_led_pin = controls_green_led_pin;
 const unsigned long set_long_press_duration = controls_set_long_press_duration; // 2 secunde apasare
 const unsigned long debounce_duration = controls_debounce_ms;
+const unsigned long reset_hold_duration = controls_reset_hold_duration;
 
 bool set_button_pressed = false;
 bool set_long_press_triggered = false;
@@ -41,6 +42,11 @@ Button set_btn = {set_button_pin, false, false, 0};
 Button panic_btn = {panic_button_pin, false, false, 0};
 Button reset_btn = {reset_button_pin, false, false, 0};
 bool panic_was_pressed = false;
+bool panic_press_pending = false; // PANIC apasat in afara setarilor -> deschide usa
+bool reset_was_pressed = false;
+bool reset_hold_triggered = false; // o singura data pe apasare
+bool reset_hold_pending = false;   // RESET tinut reset_hold_duration -> failsafe
+unsigned long reset_pressed_at = 0;
 
 bool readDebounced(Button &b, unsigned long now) {
   bool raw = digitalRead(b.pin);
@@ -133,10 +139,26 @@ namespace controlsModule {
 
     //aici e momentan logica pentru setarea cooldown-ului la pastile
     // +1 o singura data pe apasare, nu la fiecare loop cat timp e tinut apasat
-    if(panic_button && !panic_was_pressed && set_state){ //daca butonul de urgenta e apasat
-      setPillCooldown();
+    if(panic_button && !panic_was_pressed){ //daca butonul de urgenta e apasat
+      if(set_state){
+        setPillCooldown();          // in setari: +1 la ore / minute
+      }else{
+        panic_press_pending = true; // altfel: deschide usa
+      }
     }
     panic_was_pressed = panic_button;
+
+    // RESET tinut apasat 2 s -> failsafe (o apasare scurta nu face nimic, ca sa nu fie declansat din greseala)
+    if (reset_button) {
+      if (!reset_was_pressed) {
+        reset_pressed_at = now;
+        reset_hold_triggered = false;
+      } else if (!reset_hold_triggered && now - reset_pressed_at >= reset_hold_duration) {
+        reset_hold_triggered = true;
+        reset_hold_pending = true;
+      }
+    }
+    reset_was_pressed = reset_button;
     if (set_button) {
       digitalWrite(red_led_pin, HIGH);
     } else if (panic_button) {
@@ -178,6 +200,22 @@ namespace controlsModule {
         return 0;
       }
     }
+
+  bool consumeResetHold() {
+    if (!reset_hold_pending) {
+      return false;
+    }
+    reset_hold_pending = false;
+    return true;
+  }
+
+  bool consumePanicPress() {
+    if (!panic_press_pending) {
+      return false;
+    }
+    panic_press_pending = false;
+    return true;
+  }
 
   bool consumeSetLongPress() {
     if (!set_long_press_pending) {

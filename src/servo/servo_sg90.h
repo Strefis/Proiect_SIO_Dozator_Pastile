@@ -2,17 +2,16 @@
 #define SERVO_SG90_H
 
 namespace servoModule {
-// Ataseaza servomotorul si il duce in pozitia de repaus (97 grade)
+// Configureaza Timer1 si deschide usa. Apeleaza o data, in setup()
+void begin();
 
-
-// Duce servomotorul in 0 grade
+// Deschide usa (servo_openAngle)
 void openDoor();
 
-// Aduce servomotorul inapoi in pozitia de repaus (97 grade)
+// Inchide usa (servo_closedAngle)
 void closeDoor();
 
-//deataseaza servo-ul ca sa nu interfereze cu senzorul de amprenta
-void detachServo();
+bool isDoorOpen();
 }
 
 #endif

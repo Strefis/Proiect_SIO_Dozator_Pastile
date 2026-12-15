@@ -1,11 +1,11 @@
 #include <Wire.h>
 #include <TimeLib.h>
 #include <EEPROM.h>
-#include <Servo.h>
 
 #include "src/controls/controls.h"
 #include "src/defines/defines.h"
 #include "src/display/display.h"
+#include "src/door/door.h"
 #include "src/finger/finger.h"
 #include "src/i2c_scanner/i2c_scanner.h"
 #include "src/rtc/rtc.h"
@@ -122,6 +122,8 @@ void setup() {
   controlsModule::begin();
   fingerModule::begin();
   stepperModule::begin(10);
+  servoModule::begin();
+  doorModule::begin();  // inchide usa si verifica daca e o pastila (rezultat in loop())
 
   loadCooldown();
   controlsModule::setCooldown(cooldown_hour, cooldown_mins);
@@ -162,7 +164,15 @@ void loop() {
 
   displayModule::update();
   controlsModule::update();
-  fingerModule::update(now);
+  fingerModule::update();
+  if (controlsModule::consumeResetHold()) {
+    doorModule::reset();
+  }
+  if (controlsModule::consumePanicPress()) {
+    Serial.println(F("PANIC pressed"));
+    doorModule::panic();
+  }
+  doorModule::update();
 
   if(controlsModule::sendNewCooldownSignal()){
     cooldown_mins = controlsModule::getMinutes();
@@ -177,13 +187,20 @@ void loop() {
 
   // DS3231 trage INT pe LOW cand ora == alarma si il tine asa pana stergem A1F,
   // deci pastila nu se pierde chiar daca loop-ul a fost blocat (ex. inrolare amprenta)
-  if (digitalRead(rtc_int_pin) == LOW && rtcModule::alarm1Fired()) {
+  // Cat timp usa e deschisa temporar sau se verifica, nu stim daca e o pastila:
+  // lasam A1F setat si dam pastila dupa ce se termina verificarea.
+  if (!doorModule::busy() && digitalRead(rtc_int_pin) == LOW && rtcModule::alarm1Fired()) {
     rtcModule::read(tm);
     Serial.print(F("Pill time! "));
     Serial.print(tm.Hour); Serial.print(':');
     Serial.print(tm.Minute); Serial.print(':');
     Serial.println(tm.Second);
     scheduleNextPill(); // sterge si A1F
-    stepperModule::dropPill();
+    if (doorModule::pillInside()) {
+      // pastila anterioara nu a fost luata -> nu mai dam inca una
+      Serial.println(F("Previous pill still inside -> skipped"));
+    } else {
+      doorModule::dispense(); // inchide usa, da pastila, verifica
+    }
   }
 }
