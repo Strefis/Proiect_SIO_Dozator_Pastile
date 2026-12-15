@@ -83,7 +83,7 @@ namespace controlsModule {
       }
     } else { 
       // logica pentru setarea cooldown-ului pentru pastila
-      if(set_button_pressed && !set_long_press_pending){
+      if(set_button_pressed && !set_long_press_pending && !set_long_press_triggered){
           displayModule::clearDisplay();
         if(!set_state){
           set_state = SETTING_HOUR;

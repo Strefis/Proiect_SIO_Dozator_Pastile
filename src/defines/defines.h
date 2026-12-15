@@ -16,8 +16,8 @@ const int display_fingerprintStateDuration = 3000; // 3 secunde
 const int sensor_detectionThreshold = 520;
 
 // SERVO
-const int servo_restAngle = 97;
-const int servo_activeAngle = 0;
+const int servo_restAngle = 95;
+const int servo_activeAngle = 5;
 
 // STEPPER
 const int stepper_stepsPerRevolution = 2048;

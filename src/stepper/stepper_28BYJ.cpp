@@ -1,5 +1,5 @@
 #include "stepper_28BYJ.h"
-
+#include "../defines/defines.h"
 #include <Arduino.h>
 #include <Stepper.h>
 

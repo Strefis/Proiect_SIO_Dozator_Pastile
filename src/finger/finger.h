@@ -3,7 +3,9 @@
 
 namespace fingerModule {
 void begin();
-void update();
+void update(unsigned long now);
+unsigned long getServoActiveTime();
+bool getServoActive();
 }
 
 #endif

@@ -12,6 +12,9 @@ namespace {
 const uint8_t sensor_rx_pin = 10;
 const uint8_t sensor_tx_pin = 11;
 
+unsigned long servoActiveTime = 0;
+bool servoActive = false;
+
 SoftwareSerial fingerSerial(sensor_rx_pin, sensor_tx_pin); // RX, TX pentru senzorul de amprente
 Adafruit_Fingerprint finger(&fingerSerial); // Obiect pentru senzorul de amprente
 bool sensorReady = false;
@@ -90,7 +93,11 @@ void handleEnrollment() { // gestioneaza procesul de inrolare a unei amprente no
   displayModule::clearFingerprintState();
 }
 
-void checkFingerprint() { // verifica daca o amprenta este prezenta si daca este recunoscuta de senzor
+void checkFingerprint( unsigned long now) { // verifica daca o amprenta este prezenta si daca este recunoscuta de senzor
+  if(now - servoActiveTime > 500){
+    servoModule::detachServo();
+    servoActive = false;
+  }
   uint8_t result = finger.getImage();
   if (result == FINGERPRINT_NOFINGER) {
     return;
@@ -103,6 +110,8 @@ void checkFingerprint() { // verifica daca o amprenta este prezenta si daca este
   if (result == FINGERPRINT_OK) {
     displayModule::showFingerprintRecognized(finger.fingerID);
     servoModule::openDoor();
+    servoActiveTime = now;
+    servoActive = true;
   } else if (result == FINGERPRINT_NOTFOUND) {
     displayModule::showFingerprintUnrecognized();
   }
@@ -120,8 +129,15 @@ namespace fingerModule {
       Serial.println(finger.templateCount);
     }
     }
+    unsigned long getServoActiveTime(){
+      return servoActiveTime;
+    }
 
-    void update() {
+    bool getServoActive(){
+      return servoActive;
+    }
+
+    void update( unsigned long now) {
     if (!sensorReady) {
         return;
     }
@@ -131,6 +147,6 @@ namespace fingerModule {
         return;
     }
 
-    checkFingerprint();
+    checkFingerprint(now);
     }
 }

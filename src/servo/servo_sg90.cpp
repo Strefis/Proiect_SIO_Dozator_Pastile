@@ -13,16 +13,17 @@ Servo servo;
 }
 
 namespace servoModule {
-void begin() {
-  servo.attach(servoPin);
-  servo.write(restAngle);
-}
 
 void openDoor() {
+  servo.attach(servoPin);
   servo.write(activeAngle);
+}
+void detachServo(){
+  servo.detach();
 }
 
 void closeDoor() {
+  servo.attach(servoPin);
   servo.write(restAngle);
 }
 }

@@ -1,5 +1,6 @@
 #include <Wire.h>
 #include <TimeLib.h>
+#include <Servo.h>
 
 #include "src/controls/controls.h"
 #include "src/display/display.h"
@@ -23,6 +24,8 @@ uint8_t min_underflow;
 //Cate ore si minute mai sunt pana la pastila
 uint8_t MinutesUntilNextPill;
 uint8_t HoursUntilNextPill;
+
+
 
 void setup() {
   Serial.begin(9600);
@@ -59,7 +62,6 @@ void setup() {
   controlsModule::begin();
   fingerModule::begin();
   stepperModule::begin(10);
-  servoModule::begin();
 
   if(tm.Hour + cooldown_hour >= 24){
     nextPillHour = tm.Hour + cooldown_hour - 24;
@@ -71,8 +73,17 @@ void setup() {
 }
 
 void loop() {
+
+
+//seteaza RTC
   rtcModule::handleSerialSet();
+
+//Calculeaza durata de timp pana la urmatoarea pastila
   calculateTimeUntilNextPill();
+
+// incepe cronometrarea pentru functii
+unsigned long now = millis();
+
   bool ok = rtcModule::read(tm);
   if (ok) {
     Serial.print(tm.Hour); Serial.print(':');
@@ -89,7 +100,7 @@ void loop() {
 
   displayModule::update();
   controlsModule::update();
-  fingerModule::update();
+  fingerModule::update(now);
 
   if(controlsModule::sendNewCooldownSignal()){
     cooldown_mins = controlsModule::getMinutes();
@@ -100,19 +111,24 @@ void loop() {
     setNewCooldown();
   }
 
-  if(nextPillHour <= tm.Hour && nextPillMinutes <= tm.Minute){
+  if((HoursUntilNextPill == 0) && (MinutesUntilNextPill == 0)){
     Serial.print(tm.Hour); Serial.print(':');
     Serial.print(tm.Minute); Serial.print(':');
     Serial.println(tm.Second);
     stepperModule::dropPill();
     setNewCooldown();
   }
+
   Serial.print("Minutes for next pill ");
   Serial.println(nextPillMinutes);
   Serial.print("Hour for next pill ");
   Serial.println(nextPillHour);
 
-  delay(50);
+  Serial.print("fingerModule::getServoActiveTime()");
+  Serial.println(fingerModule::getServoActiveTime());
+
+    Serial.print("fingerModule::getServoActive:");
+  Serial.println(fingerModule::getServoActive());
 }
 
 void setNewCooldown(){
@@ -125,9 +141,9 @@ void setNewCooldown(){
   }
 
   if(tm.Hour + cooldown_hour + min_overflow >= 24){
-    nextPillHour = tm.Hour + cooldown_hour - 24;
+    nextPillHour = tm.Hour + cooldown_hour + min_overflow - 24;
   }else{
-    nextPillHour = tm.Hour + cooldown_hour;
+    nextPillHour = tm.Hour + cooldown_hour + min_overflow;
   }
 }
 
@@ -140,7 +156,7 @@ void setNewCooldown(){
       min_underflow = 0;
     }
     if(nextPillHour - tm.Hour - min_underflow < 0){
-      HoursUntilNextPill = 0;
+      HoursUntilNextPill = 24 - tm.Hour + nextPillHour - min_underflow;
     }else{
       HoursUntilNextPill = nextPillHour - tm.Hour - min_underflow;
     }

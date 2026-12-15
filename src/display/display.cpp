@@ -131,9 +131,6 @@ void showPillCooldown(int hour, int minute){
       }else{
         display.print(minute);
       }
-    // display.print(hour);
-    // display.print(F(" : "));
-    // display.print(minute);
   }
 void clearDisplay(){
   display.clear();
