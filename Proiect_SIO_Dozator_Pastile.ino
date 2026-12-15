@@ -1,8 +1,10 @@
 #include <Wire.h>
 #include <TimeLib.h>
+#include <EEPROM.h>
 #include <Servo.h>
 
 #include "src/controls/controls.h"
+#include "src/defines/defines.h"
 #include "src/display/display.h"
 #include "src/finger/finger.h"
 #include "src/i2c_scanner/i2c_scanner.h"
@@ -15,46 +17,104 @@ tmElements_t tm;
 uint8_t cooldown_mins;
 uint8_t cooldown_hour;
 
-//Ora si minutul la care se ia pastila
+//Ora la care e setata alarma DS3231 pentru urmatoarea pastila
 uint8_t nextPillHour;
 uint8_t nextPillMinutes;
-uint8_t min_overflow;
-uint8_t min_underflow;
+uint8_t nextPillSeconds;
 
 //Cate ore si minute mai sunt pana la pastila
 uint8_t MinutesUntilNextPill;
 uint8_t HoursUntilNextPill;
 
+bool rtcWasOk = true; // ca eroarea RTC sa fie afisata doar o data
 
+// long (32 biti): pe Arduino Uno int are doar 16 biti si ora * 3600 ar depasi 32767
+const long SECONDS_PER_MINUTE = 60;
+const long SECONDS_PER_HOUR = 3600;
+const long SECONDS_PER_DAY = 86400;
+
+long secondsOfDay(uint8_t hour, uint8_t minute, uint8_t second) {
+  return hour * SECONDS_PER_HOUR + minute * SECONDS_PER_MINUTE + second;
+}
+
+// Intervalul se pastreaza in EEPROM ca sa nu se piarda la repornire
+void loadCooldown() {
+  if (EEPROM.read(eeprom_magic_addr) == eeprom_magic_value) {
+    uint8_t h = EEPROM.read(eeprom_hours_addr);
+    uint8_t m = EEPROM.read(eeprom_minutes_addr);
+    if (h <= 12 && m < 60 && (h || m)) {
+      cooldown_hour = h;
+      cooldown_mins = m;
+      return;
+    }
+  }
+  cooldown_hour = pill_default_hours;
+  cooldown_mins = pill_default_minutes;
+}
+
+void saveCooldown() {
+  EEPROM.update(eeprom_hours_addr, cooldown_hour);
+  EEPROM.update(eeprom_minutes_addr, cooldown_mins);
+  EEPROM.update(eeprom_magic_addr, eeprom_magic_value);
+}
+
+void calculateTimeUntilNextPill() {
+  long left = (secondsOfDay(nextPillHour, nextPillMinutes, nextPillSeconds)
+               - secondsOfDay(tm.Hour, tm.Minute, tm.Second)
+               + SECONDS_PER_DAY) % SECONDS_PER_DAY;
+  long minutesLeft = (left + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE; // rotunjit in sus: 00:00 doar cand vine pastila
+  HoursUntilNextPill = minutesLeft / 60;
+  MinutesUntilNextPill = minutesLeft % 60;
+}
+
+void printNextPill() {
+  Serial.print(F("Next pill at "));
+  Serial.print(nextPillHour); Serial.print(':');
+  Serial.print(nextPillMinutes); Serial.print(':');
+  Serial.println(nextPillSeconds);
+}
+
+// Seteaza alarma DS3231 la (acum + interval). Alarma compara doar ora:minut:secunda,
+// deci trecerea peste miezul noptii e automata (intervalul e maxim 12h).
+void scheduleNextPill() {
+  long next = (secondsOfDay(tm.Hour, tm.Minute, tm.Second)
+               + secondsOfDay(cooldown_hour, cooldown_mins, 0)) % SECONDS_PER_DAY;
+  nextPillHour = next / SECONDS_PER_HOUR;
+  nextPillMinutes = (next / SECONDS_PER_MINUTE) % 60;
+  nextPillSeconds = next % SECONDS_PER_MINUTE;
+
+  if (!rtcModule::setAlarm1(nextPillHour, nextPillMinutes, nextPillSeconds)) {
+    Serial.println(F("RTC alarm write FAILED"));
+  }
+  rtcModule::clearAlarm1();
+  calculateTimeUntilNextPill();
+  printNextPill();
+}
 
 void setup() {
   Serial.begin(9600);
   Serial.setTimeout(100);
   Wire.begin();
   Wire.setClock(100000);
-  Serial.println(F("1. setup start"));
 
-  //set first interval
-  cooldown_mins = 0;
-  cooldown_hour = 6;
-  min_overflow = 0;
-  // Setup RTC: scrie ora doar dacă RTC-ul e oprit
-  if (!rtcModule::read(tm)) {
+  // Setup RTC: scrie ora doar daca oscilatorul DS3231 s-a oprit (flag OSF)
+  rtcModule::ensure24HourMode();
+  bool clockLost = rtcModule::oscillatorStopped();
+  if (clockLost || !rtcModule::read(tm)) {
     tmElements_t ct;
     if (rtcModule::getCompileTime(ct, __DATE__, __TIME__) && rtcModule::write(ct)) {
       Serial.println(F("RTC was stopped -> set to compile time"));
     } else {
       Serial.println(F("RTC write FAILED (check wiring/battery)"));
     }
+    clockLost = true;
   } else {
     Serial.println(F("RTC already running!"));
   }
+  rtcModule::read(tm); // ora actuala, si dupa ce a fost scrisa mai sus
 
   displayModule::begin();
-  Serial.println(F("2. display init done"));
-
   displayModule::showStartupMessage();
-  Serial.println(F("3. OLED test text sent"));
 
   i2cScannerModule::scan();
 
@@ -63,40 +123,42 @@ void setup() {
   fingerModule::begin();
   stepperModule::begin(10);
 
-  if(tm.Hour + cooldown_hour >= 24){
-    nextPillHour = tm.Hour + cooldown_hour - 24;
-  }else{
-    nextPillHour = tm.Hour + cooldown_hour;
+  loadCooldown();
+  controlsModule::setCooldown(cooldown_hour, cooldown_mins);
+
+  // INT/SQW e open-drain, activ LOW
+  pinMode(rtc_int_pin, INPUT_PULLUP);
+  rtcModule::enableAlarm1Interrupt();
+
+  // Alarma ramane salvata in DS3231 (pe baterie). Daca a venit ora pastilei cat timp
+  // Arduino era oprit, flagul A1F ramane setat si pastila e data in primul loop().
+  if (!clockLost && rtcModule::readAlarm1(nextPillHour, nextPillMinutes, nextPillSeconds)) {
+    Serial.print(F("Restored from RTC alarm. "));
+    printNextPill();
+    calculateTimeUntilNextPill();
+  } else {
+    scheduleNextPill();
   }
-  nextPillMinutes = tm.Minute;
-  calculateTimeUntilNextPill();
 }
 
 void loop() {
-
-
 //seteaza RTC
   rtcModule::handleSerialSet();
 
-//Calculeaza durata de timp pana la urmatoarea pastila
-  calculateTimeUntilNextPill();
-
 // incepe cronometrarea pentru functii
-unsigned long now = millis();
+  unsigned long now = millis();
 
   bool ok = rtcModule::read(tm);
   if (ok) {
-    Serial.print(tm.Hour); Serial.print(':');
-    Serial.print(tm.Minute); Serial.print(':');
-    Serial.println(tm.Second);
-  } else {
-    Serial.println(rtcModule::chipPresent() ? F("(chip present but clock stopped)") : F("(chip not found)"));
+    //Calculeaza durata de timp pana la urmatoarea pastila
+    calculateTimeUntilNextPill();
+  } else if (rtcWasOk) {
+    // afiseaza eroarea o singura data, nu la fiecare loop
+    Serial.println(rtcModule::chipPresent() ? F("RTC: chip present but clock stopped") : F("RTC: chip not found"));
   }
+  rtcWasOk = ok;
 
   displayModule::showClock(ok, tm, HoursUntilNextPill, MinutesUntilNextPill);
-
-  int value_A0 = sensorModule::read();
-  Serial.println(value_A0);
 
   displayModule::update();
   controlsModule::update();
@@ -105,61 +167,23 @@ unsigned long now = millis();
   if(controlsModule::sendNewCooldownSignal()){
     cooldown_mins = controlsModule::getMinutes();
     cooldown_hour = controlsModule::getHour();
-    Serial.print("controlsModule::getHour():");
-    Serial.println(controlsModule::getHour());
+    Serial.print(F("Interval set: "));
+    Serial.print(cooldown_hour); Serial.print(F("h "));
+    Serial.print(cooldown_mins); Serial.println(F("m"));
 
-    setNewCooldown();
+    saveCooldown();
+    scheduleNextPill();
   }
 
-  if((HoursUntilNextPill == 0) && (MinutesUntilNextPill == 0)){
+  // DS3231 trage INT pe LOW cand ora == alarma si il tine asa pana stergem A1F,
+  // deci pastila nu se pierde chiar daca loop-ul a fost blocat (ex. inrolare amprenta)
+  if (digitalRead(rtc_int_pin) == LOW && rtcModule::alarm1Fired()) {
+    rtcModule::read(tm);
+    Serial.print(F("Pill time! "));
     Serial.print(tm.Hour); Serial.print(':');
     Serial.print(tm.Minute); Serial.print(':');
     Serial.println(tm.Second);
+    scheduleNextPill(); // sterge si A1F
     stepperModule::dropPill();
-    setNewCooldown();
-  }
-
-  Serial.print("Minutes for next pill ");
-  Serial.println(nextPillMinutes);
-  Serial.print("Hour for next pill ");
-  Serial.println(nextPillHour);
-
-  Serial.print("fingerModule::getServoActiveTime()");
-  Serial.println(fingerModule::getServoActiveTime());
-
-    Serial.print("fingerModule::getServoActive:");
-  Serial.println(fingerModule::getServoActive());
-}
-
-void setNewCooldown(){
-  if(tm.Minute + cooldown_mins >= 60){
-    min_overflow = 1;
-    nextPillMinutes = tm.Minute + cooldown_mins - 60;
-  }else{
-    nextPillMinutes = tm.Minute + cooldown_mins;
-    min_overflow = 0;
-  }
-
-  if(tm.Hour + cooldown_hour + min_overflow >= 24){
-    nextPillHour = tm.Hour + cooldown_hour + min_overflow - 24;
-  }else{
-    nextPillHour = tm.Hour + cooldown_hour + min_overflow;
   }
 }
-
-  void calculateTimeUntilNextPill(){
-    if(nextPillMinutes - tm.Minute < 0){
-      MinutesUntilNextPill = 60 + nextPillMinutes - tm.Minute;
-      min_underflow = 1;
-    }else{
-      MinutesUntilNextPill = nextPillMinutes - tm.Minute;
-      min_underflow = 0;
-    }
-    if(nextPillHour - tm.Hour - min_underflow < 0){
-      HoursUntilNextPill = 24 - tm.Hour + nextPillHour - min_underflow;
-    }else{
-      HoursUntilNextPill = nextPillHour - tm.Hour - min_underflow;
-    }
-    
-  }
-

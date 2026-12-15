@@ -15,6 +15,7 @@ const int reset_button_pin = controls_reset_button_pin;
 const int red_led_pin = controls_red_led_pin;
 const int green_led_pin = controls_green_led_pin;
 const unsigned long set_long_press_duration = controls_set_long_press_duration; // 2 secunde apasare
+const unsigned long debounce_duration = controls_debounce_ms;
 
 bool set_button_pressed = false;
 bool set_long_press_triggered = false;
@@ -25,8 +26,32 @@ bool newCooldown = false;
 unsigned long set_button_pressed_at = 0;
 
 uint8_t set_state = NOT_SETTING;
-uint8_t min_per_pill = 0;
-uint8_t hour_per_pill = 6;
+uint8_t min_per_pill = pill_default_minutes;
+uint8_t hour_per_pill = pill_default_hours;
+
+// Debounce: starea unui buton se schimba doar dupa ce citirea ramane la fel controls_debounce_ms
+struct Button {
+  int pin;
+  bool stable;          // starea debounced
+  bool lastRaw;         // ultima citire bruta
+  unsigned long changedAt;
+};
+
+Button set_btn = {set_button_pin, false, false, 0};
+Button panic_btn = {panic_button_pin, false, false, 0};
+Button reset_btn = {reset_button_pin, false, false, 0};
+bool panic_was_pressed = false;
+
+bool readDebounced(Button &b, unsigned long now) {
+  bool raw = digitalRead(b.pin);
+  if (raw != b.lastRaw) {
+    b.lastRaw = raw;
+    b.changedAt = now;
+  } else if (now - b.changedAt >= debounce_duration) {
+    b.stable = raw;
+  }
+  return b.stable;
+}
 }
 
 namespace controlsModule {
@@ -55,11 +80,11 @@ namespace controlsModule {
         displayModule::clearDisplay();
       }
     }else if (set_state == SETTING_MINUTES){
-      if(min_per_pill < 55){
+      if(min_per_pill < 59){
         min_per_pill += 1;
       }
-      else{ //daca a trecut de 60 de min se reseteaza la 0;
-        min_per_pill = 1;
+      else{ //daca a trecut de 59 de min se reseteaza la 0;
+        min_per_pill = 0;
         displayModule::clearDisplay(); 
       }
     }
@@ -67,10 +92,10 @@ namespace controlsModule {
   }
 
   void update() {
-    bool set_button = digitalRead(set_button_pin);
-    bool panic_button = digitalRead(panic_button_pin);
-    bool reset_button = digitalRead(reset_button_pin);
     unsigned long now = millis();
+    bool set_button = readDebounced(set_btn, now);
+    bool panic_button = readDebounced(panic_btn, now);
+    bool reset_button = readDebounced(reset_btn, now);
 
     if (set_button) { // daca butonul de setare este apasat
       if (!set_button_pressed) { // daca nu a fost apasat anterior
@@ -83,7 +108,8 @@ namespace controlsModule {
       }
     } else { 
       // logica pentru setarea cooldown-ului pentru pastila
-      if(set_button_pressed && !set_long_press_pending && !set_long_press_triggered){
+      // apasare scurta = eliberat inainte de 2 secunde; dupa o apasare lunga (inrolare) nu se intra in setari
+      if(set_button_pressed && !set_long_press_triggered){
           displayModule::clearDisplay();
         if(!set_state){
           set_state = SETTING_HOUR;
@@ -93,18 +119,24 @@ namespace controlsModule {
            displayModule::showPillCooldown(hour_per_pill, min_per_pill);
         }else {
           set_state = NOT_SETTING;
+          if(hour_per_pill == 0 && min_per_pill == 0){
+            min_per_pill = 1; // intervalul 00:00 nu e permis
+          }
           newCooldown = true;
         }
+      }
+      // reseteaza la fiecare eliberare, si dupa apasare lunga, altfel butonul ramane blocat
       set_button_pressed = false;
       set_long_press_triggered = false;
-      }
     }
 
 
     //aici e momentan logica pentru setarea cooldown-ului la pastile
-    if(panic_button && set_state){ //daca butonul de urgenta e apasat
+    // +1 o singura data pe apasare, nu la fiecare loop cat timp e tinut apasat
+    if(panic_button && !panic_was_pressed && set_state){ //daca butonul de urgenta e apasat
       setPillCooldown();
     }
+    panic_was_pressed = panic_button;
     if (set_button) {
       digitalWrite(red_led_pin, HIGH);
     } else if (panic_button) {
@@ -117,6 +149,11 @@ namespace controlsModule {
       digitalWrite(green_led_pin, LOW);
     }
   }
+
+    void setCooldown(int hour, int minutes){
+      hour_per_pill = hour;
+      min_per_pill = minutes;
+    }
 
     int getHour(){
       return hour_per_pill;

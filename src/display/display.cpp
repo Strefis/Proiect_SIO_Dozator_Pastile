@@ -12,6 +12,11 @@ namespace {
   const unsigned long fingerprintStateDuration = display_fingerprintStateDuration;
   int prevminute=0; // folosit ca ceasul sa dea clear o singura data la fiecare trecere de min pe rtc
 
+  void printTwoDigits(int value) {
+    if (value < 10) display.print('0');
+    display.print(value);
+  }
+
   void renderFingerprintState(const char* title, const char* message) {
     display.clear();
     display.setScale(1);
@@ -55,11 +60,12 @@ namespace displayModule {
       prevminute = time.Minute;
       display.setScale(2);
       display.setCursor(0, 2);
-      display.print(time.Hour);
+      // format 24h: HH:MM:SS
+      printTwoDigits(time.Hour);
       display.print(':');
-      display.print(time.Minute);
+      printTwoDigits(time.Minute);
       display.print(':');
-      display.print(time.Second);
+      printTwoDigits(time.Second);
 
       display.setScale(1);
       display.setCursor(0, 5);
